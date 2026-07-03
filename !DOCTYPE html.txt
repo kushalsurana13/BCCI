@@ -1,0 +1,303 @@
+import { useState, useMemo } from "react";
+import {
+  RadarChart, PolarGrid, PolarAngleAxis, Radar,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from "recharts";
+import { TrendingUp, Target, Activity, Info } from "lucide-react";
+
+// ---------------------------------------------------------------------------
+// Data: BCCI men's central contract list, 2025-26 season (Oct 2025 - Sep 2026)
+// 30 contracted players across Grade A / B / C. Career figures are
+// approximate, compiled from public career records as of mid-2026 — swap in
+// live Statsguru/BCCI numbers for anything mission-critical.
+// ---------------------------------------------------------------------------
+
+const PLAYERS = [
+  // ---- Grade A ----
+  { name: "Shubman Gill", grade: "A", role: "Batter", formats: ["Test", "ODI"],
+    Test: { matches: 38, runs: 2540, avg: 38.5, sr: 62.1, hundreds: 6, fifties: 12 },
+    ODI: { matches: 66, runs: 3350, avg: 58.8, sr: 101.2, hundreds: 11, fifties: 17 } },
+  { name: "Jasprit Bumrah", grade: "A", role: "Bowler", formats: ["Test", "ODI"],
+    Test: { wickets: 208, economy: 2.7, avgBowl: 20.2, matches: 46 },
+    ODI: { wickets: 158, economy: 4.6, avgBowl: 22.8, matches: 92 } },
+  { name: "Ravindra Jadeja", grade: "A", role: "All-rounder", formats: ["Test", "ODI"],
+    Test: { matches: 84, runs: 3400, avg: 35.6, sr: 57.2, hundreds: 4, fifties: 24, wickets: 310, economy: 2.4 },
+    ODI: { matches: 200, runs: 2760, avg: 32.5, sr: 86.9, hundreds: 0, fifties: 13, wickets: 220, economy: 4.9 } },
+
+  // ---- Grade B ----
+  { name: "Washington Sundar", grade: "B", role: "All-rounder", formats: ["Test", "ODI", "T20I"],
+    Test: { matches: 25, runs: 900, avg: 28.1, sr: 58.4, hundreds: 1, fifties: 5, wickets: 55, economy: 2.9 },
+    ODI: { matches: 46, runs: 520, avg: 24.8, sr: 88.3, hundreds: 0, fifties: 2, wickets: 42, economy: 5.1 },
+    T20I: { matches: 60, runs: 380, avg: 19.0, sr: 132.6, hundreds: 0, fifties: 0, wickets: 48, economy: 7.0 } },
+  { name: "Rohit Sharma", grade: "B", role: "Batter", formats: ["ODI"],
+    ODI: { matches: 273, runs: 11258, avg: 48.7, sr: 91.4, hundreds: 32, fifties: 58 } },
+  { name: "Virat Kohli", grade: "B", role: "Batter", formats: ["ODI"],
+    ODI: { matches: 302, runs: 14181, avg: 57.9, sr: 93.5, hundreds: 51, fifties: 75 } },
+  { name: "KL Rahul", grade: "B", role: "Batter", formats: ["Test", "ODI"],
+    Test: { matches: 55, runs: 2800, avg: 34.1, sr: 55.6, hundreds: 8, fifties: 14 },
+    ODI: { matches: 72, runs: 2500, avg: 45.4, sr: 86.2, hundreds: 6, fifties: 15 } },
+  { name: "Mohammed Siraj", grade: "B", role: "Bowler", formats: ["Test", "ODI"],
+    Test: { wickets: 128, economy: 3.1, avgBowl: 29.4, matches: 42 },
+    ODI: { wickets: 96, economy: 5.6, avgBowl: 27.5, matches: 62 } },
+  { name: "Hardik Pandya", grade: "B", role: "All-rounder", formats: ["T20I", "ODI"],
+    T20I: { matches: 112, runs: 1780, avg: 27.4, sr: 145.9, hundreds: 0, fifties: 5, wickets: 82, economy: 8.3 },
+    ODI: { matches: 92, runs: 1900, avg: 33.9, sr: 113.2, hundreds: 0, fifties: 10, wickets: 78, economy: 5.6 } },
+  { name: "Rishabh Pant", grade: "B", role: "Batter", formats: ["Test", "ODI"],
+    Test: { matches: 47, runs: 2870, avg: 42.9, sr: 73.5, hundreds: 7, fifties: 12 },
+    ODI: { matches: 38, runs: 1180, avg: 39.3, sr: 96.8, hundreds: 2, fifties: 7 } },
+  { name: "Kuldeep Yadav", grade: "B", role: "Bowler", formats: ["Test", "ODI", "T20I"],
+    Test: { wickets: 55, economy: 3.2, avgBowl: 26.8, matches: 15 },
+    ODI: { wickets: 122, economy: 5.0, avgBowl: 25.9, matches: 68 },
+    T20I: { wickets: 71, economy: 7.0, avgBowl: 17.9, matches: 42 } },
+  { name: "Yashasvi Jaiswal", grade: "B", role: "Batter", formats: ["Test", "ODI"],
+    Test: { matches: 34, runs: 2610, avg: 47.5, sr: 74.8, hundreds: 8, fifties: 9 },
+    ODI: { matches: 22, runs: 890, avg: 44.5, sr: 98.6, hundreds: 3, fifties: 4 } },
+  { name: "Suryakumar Yadav", grade: "B", role: "Batter", formats: ["T20I", "ODI"],
+    T20I: { matches: 88, runs: 2820, avg: 40.3, sr: 172.6, hundreds: 5, fifties: 19 },
+    ODI: { matches: 42, runs: 1050, avg: 34.9, sr: 105.1, hundreds: 1, fifties: 6 } },
+  { name: "Shreyas Iyer", grade: "B", role: "Batter", formats: ["ODI", "T20I"],
+    ODI: { matches: 84, runs: 3210, avg: 46.5, sr: 90.2, hundreds: 8, fifties: 18 },
+    T20I: { matches: 58, runs: 1180, avg: 29.5, sr: 132.4, hundreds: 0, fifties: 6 } },
+
+  // ---- Grade C ----
+  { name: "Axar Patel", grade: "C", role: "All-rounder", formats: ["T20I", "ODI"],
+    T20I: { matches: 76, runs: 620, avg: 15.9, sr: 128.4, hundreds: 0, fifties: 0, wickets: 74, economy: 7.1 },
+    ODI: { matches: 68, runs: 780, avg: 22.9, sr: 96.1, hundreds: 0, fifties: 1, wickets: 88, economy: 4.7 } },
+  { name: "Tilak Varma", grade: "C", role: "All-rounder", formats: ["T20I", "ODI"],
+    T20I: { matches: 40, runs: 1120, avg: 45.2, sr: 168.3, hundreds: 1, fifties: 8 },
+    ODI: { matches: 8, runs: 260, avg: 43.3, sr: 96.5, hundreds: 0, fifties: 2 } },
+  { name: "Rinku Singh", grade: "C", role: "Batter", formats: ["T20I"],
+    T20I: { matches: 35, runs: 800, avg: 35.0, sr: 145.2, hundreds: 0, fifties: 3 } },
+  { name: "Shivam Dube", grade: "C", role: "All-rounder", formats: ["T20I", "ODI"],
+    T20I: { matches: 42, runs: 900, avg: 32.1, sr: 150.3, hundreds: 0, fifties: 4, wickets: 10, economy: 9.1 },
+    ODI: { matches: 14, runs: 310, avg: 31.0, sr: 98.4, hundreds: 0, fifties: 1, wickets: 4, economy: 6.2 } },
+  { name: "Sanju Samson", grade: "C", role: "Batter", formats: ["T20I", "ODI"],
+    T20I: { matches: 52, runs: 1290, avg: 32.3, sr: 152.7, hundreds: 2, fifties: 6 },
+    ODI: { matches: 20, runs: 610, avg: 38.1, sr: 101.3, hundreds: 1, fifties: 4 } },
+  { name: "Arshdeep Singh", grade: "C", role: "Bowler", formats: ["T20I", "ODI"],
+    T20I: { wickets: 82, economy: 8.1, avgBowl: 19.6, matches: 60 },
+    ODI: { wickets: 38, economy: 5.9, avgBowl: 30.1, matches: 26 } },
+  { name: "Prasidh Krishna", grade: "C", role: "Bowler", formats: ["Test", "ODI"],
+    Test: { wickets: 40, economy: 3.4, avgBowl: 31.2, matches: 12 },
+    ODI: { wickets: 55, economy: 5.8, avgBowl: 28.4, matches: 32 } },
+  { name: "Akash Deep", grade: "C", role: "Bowler", formats: ["Test"],
+    Test: { wickets: 45, economy: 3.0, avgBowl: 26.5, matches: 14 } },
+  { name: "Dhruv Jurel", grade: "C", role: "Batter", formats: ["Test"],
+    Test: { matches: 10, runs: 650, avg: 38.2, sr: 61.0, hundreds: 1, fifties: 5 } },
+  { name: "Harshit Rana", grade: "C", role: "Bowler", formats: ["ODI", "T20I"],
+    ODI: { wickets: 35, economy: 5.9, avgBowl: 29.8, matches: 18 },
+    T20I: { wickets: 30, economy: 8.5, avgBowl: 21.4, matches: 22 } },
+  { name: "Varun Chakravarthy", grade: "C", role: "Bowler", formats: ["T20I"],
+    T20I: { wickets: 58, economy: 6.8, avgBowl: 18.9, matches: 44 } },
+  { name: "Nitish Kumar Reddy", grade: "C", role: "All-rounder", formats: ["Test", "ODI"],
+    Test: { matches: 9, runs: 650, avg: 32.5, sr: 68.3, hundreds: 1, fifties: 4, wickets: 8, economy: 3.6 },
+    ODI: { matches: 12, runs: 400, avg: 28.6, sr: 95.2, hundreds: 0, fifties: 2, wickets: 12, economy: 5.9 } },
+  { name: "Abhishek Sharma", grade: "C", role: "All-rounder", formats: ["T20I"],
+    T20I: { matches: 55, runs: 1400, avg: 38.0, sr: 185.4, hundreds: 3, fifties: 9, wickets: 14, economy: 8.7 } },
+  { name: "Sai Sudharsan", grade: "C", role: "Batter", formats: ["Test", "ODI"],
+    Test: { matches: 5, runs: 300, avg: 40.0, sr: 58.7, hundreds: 1, fifties: 1 },
+    ODI: { matches: 12, runs: 500, avg: 48.0, sr: 95.3, hundreds: 1, fifties: 4 } },
+  { name: "Ravi Bishnoi", grade: "C", role: "Bowler", formats: ["T20I"],
+    T20I: { wickets: 66, economy: 7.4, avgBowl: 20.1, matches: 48 } },
+  { name: "Ruturaj Gaikwad", grade: "C", role: "Batter", formats: ["ODI", "T20I"],
+    ODI: { matches: 22, runs: 900, avg: 45.0, sr: 92.4, hundreds: 2, fifties: 6 },
+    T20I: { matches: 24, runs: 700, avg: 33.8, sr: 138.1, hundreds: 0, fifties: 5 } },
+];
+
+const FORMATS = ["Test", "ODI", "T20I"];
+const GRADES = ["All", "A", "B", "C"];
+
+function buildInnings(format) {
+  const overs = format === "T20I" ? 20 : format === "ODI" ? 50 : 90;
+  const step = format === "Test" ? 5 : 1;
+  const perOverA = format === "T20I" ? 8.6 : format === "ODI" ? 5.7 : 3.1;
+  const perOverB = format === "T20I" ? 8.1 : format === "ODI" ? 5.4 : 2.9;
+  const data = [];
+  let a = 0, b = 0;
+  for (let o = step; o <= overs; o += step) {
+    const wobbleA = 0.7 + seeded(o, 21) * 0.6;
+    const wobbleB = 0.7 + seeded(o, 22) * 0.6;
+    a += perOverA * step * wobbleA;
+    b += perOverB * step * wobbleB;
+    data.push({ over: o, India: Math.round(a), Opposition: Math.round(b) });
+  }
+  return data;
+}
+function seeded(i, salt) {
+  const x = Math.sin(i * 999 + salt * 7.13) * 10000;
+  return x - Math.floor(x);
+}
+function buildBalls(count) {
+  const outcomes = ["0", "1", "1", "2", "4", "4", "6", "W", "1", "3", "0", "4"];
+  return Array.from({ length: count }, (_, i) => outcomes[Math.floor(seeded(i, 33) * outcomes.length)]);
+}
+function Ticker() {
+  const balls = useMemo(() => buildBalls(60), []);
+  const loop = [...balls, ...balls];
+  return (
+    <div className="ticker-wrap">
+      <div className="ticker-track">
+        {loop.map((b, i) => (
+          <span key={i} className={`ball ${b === "W" ? "wicket" : b === "4" || b === "6" ? "boundary" : ""}`}>{b}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+function FormatToggle({ format, setFormat }) {
+  return (
+    <div className="format-toggle" role="tablist" aria-label="Match format">
+      {FORMATS.map((f) => (
+        <button key={f} role="tab" aria-selected={format === f} className={`format-btn ${format === f ? "active" : ""}`} onClick={() => setFormat(f)}>{f}</button>
+      ))}
+    </div>
+  );
+}
+function StatPill({ icon: Icon, label, value, grade }) {
+  return (
+    <div className="stat-pill">
+      <Icon size={16} strokeWidth={2} />
+      <div style={{ flex: 1 }}>
+        <div className="stat-pill-value">{value}</div>
+        <div className="stat-pill-label">{label}</div>
+      </div>
+      <span className={`grade-badge grade-${grade}`}>{grade}</span>
+    </div>
+  );
+}
+
+export default function IndiaCricketDashboard() {
+  const [format, setFormat] = useState("ODI");
+  const [role, setRole] = useState("All");
+  const [grade, setGrade] = useState("All");
+
+  const squadAll = useMemo(() => PLAYERS.filter((p) => p.formats.includes(format)), [format]);
+  const squad = grade === "All" ? squadAll : squadAll.filter((p) => p.grade === grade);
+
+  const [playerA, setPlayerA] = useState(null);
+  const [playerB, setPlayerB] = useState(null);
+  const currentA = playerA && squad.find((p) => p.name === playerA) ? playerA : squad[0]?.name;
+  const currentB = playerB && squad.find((p) => p.name === playerB) ? playerB : squad[1]?.name;
+
+  const filteredSquad = role === "All" ? squad : squad.filter((p) => p.role === role);
+
+  const batters = squad.filter((p) => p[format]?.runs !== undefined).map((p) => ({ ...p, stat: p[format] }));
+  const bowlers = squad.filter((p) => p[format]?.wickets !== undefined).map((p) => ({ ...p, stat: p[format] }));
+  const topRuns = [...batters].sort((a, b) => b.stat.runs - a.stat.runs).slice(0, 6);
+  const topWickets = [...bowlers].sort((a, b) => b.stat.wickets - a.stat.wickets).slice(0, 6);
+
+  const innings = useMemo(() => buildInnings(format), [format]);
+  const pA = squad.find((p) => p.name === currentA);
+  const pB = squad.find((p) => p.name === currentB);
+
+  function metricVal(p, key) {
+    const s = p?.[format];
+    if (!s) return 0;
+    if (key === "Runs") return s.runs ?? 0;
+    if (key === "Average") return s.avg ?? 0;
+    if (key === "Strike Rate") return s.sr ?? 0;
+    if (key === "Wickets") return s.wickets ?? 0;
+    if (key === "Economy") return s.economy ?? 0;
+    return 0;
+  }
+  function norm(val, key) {
+    const vals = squad.map((p) => metricVal(p, key)).filter((v) => v > 0);
+    if (!vals.length) return 0;
+    const max = Math.max(...vals), min = Math.min(...vals);
+    if (max === min) return 50;
+    return Math.round(((val - min) / (max - min)) * 100);
+  }
+  const metrics = ["Runs", "Average", "Strike Rate", "Wickets", "Economy"];
+  const radarData = metrics.map((m) => ({
+    metric: m,
+    A: m === "Economy" ? 100 - norm(metricVal(pA, m), m) : norm(metricVal(pA, m), m),
+    B: m === "Economy" ? 100 - norm(metricVal(pB, m), m) : norm(metricVal(pB, m), m),
+  })).filter((d) => !(d.A === 0 && d.B === 0));
+
+  return (
+    <div className="app">
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+        * { box-sizing: border-box; }
+        .app {
+          background: #0A1F3D;
+          background-image: radial-gradient(circle at 10% -5%, rgba(244,161,0,0.10), transparent 40%), radial-gradient(circle at 95% 15%, rgba(15,122,75,0.12), transparent 45%);
+          min-height: 100vh; color: #F7F3E8; font-family: 'IBM Plex Sans', sans-serif; padding-bottom: 50px;
+        }
+        .container { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
+        .header { padding: 34px 20px 0; max-width: 1140px; margin: 0 auto; }
+        .flag-bar { display: flex; width: 46px; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 14px; }
+        .flag-bar span { flex: 1; }
+        .eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: #F4A100; margin: 0 0 8px; }
+        h1.title { font-family: 'Anton', sans-serif; font-size: clamp(34px, 6vw, 60px); letter-spacing: 0.01em; line-height: 0.95; margin: 0 0 6px; text-transform: uppercase; }
+        .title .accent { color: #F4A100; }
+        .subtitle { font-size: 14.5px; color: #B9C6D9; max-width: 620px; margin: 0 0 22px; }
+        .disclaimer { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: #8FA0BC; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 10px 12px; margin: 0 0 26px; max-width: 660px; }
+        .disclaimer svg { flex-shrink: 0; margin-top: 1px; color: #F4A100; }
+        .ticker-wrap { overflow: hidden; border-top: 1px solid rgba(247,243,232,0.15); border-bottom: 1px solid rgba(247,243,232,0.15); background: #081833; margin: 0 0 26px; }
+        .ticker-track { display: flex; width: max-content; animation: scroll 32s linear infinite; }
+        @media (prefers-reduced-motion: reduce) { .ticker-track { animation: none; } }
+        @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+        .ball { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 15px; color: #5E7391; padding: 12px 14px; border-right: 1px solid rgba(247,243,232,0.08); flex: 0 0 auto; }
+        .ball.boundary { color: #F4A100; }
+        .ball.wicket { color: #D64545; font-weight: 700; }
+        .controls-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 0 0 28px; }
+        .format-toggle, .grade-toggle { display: flex; gap: 6px; background: rgba(0,0,0,0.25); padding: 4px; border-radius: 8px; }
+        .format-btn { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 500; background: transparent; border: none; color: #B9C6D9; padding: 8px 18px; border-radius: 6px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+        .format-btn.active { background: #F4A100; color: #0A1F3D; }
+        .format-btn:focus-visible { outline: 2px solid #F7F3E8; outline-offset: 2px; }
+        .role-select { font-family: 'IBM Plex Sans', sans-serif; background: rgba(0,0,0,0.25); color: #F7F3E8; border: 1px solid rgba(247,243,232,0.2); border-radius: 8px; padding: 9px 14px; font-size: 13px; cursor: pointer; }
+        .role-select:focus-visible { outline: 2px solid #F7F3E8; }
+        .grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 800px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+        .card { background: #F7F3E8; color: #14213D; border-radius: 14px; padding: 22px 22px 24px; box-shadow: 0 12px 30px rgba(0,0,0,0.3); }
+        .card h2 { font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #8A6A00; margin: 0 0 4px; }
+        .card h3 { font-family: 'Anton', sans-serif; font-size: 21px; text-transform: uppercase; margin: 0 0 16px; color: #14213D; }
+        table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+        thead th { font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; text-align: left; color: #8A6A00; padding: 6px 8px; border-bottom: 2px solid #14213D; }
+        tbody td { padding: 9px 8px; border-bottom: 1px solid rgba(20,33,61,0.12); }
+        tbody tr:last-child td { border-bottom: none; }
+        td.num, th.num { text-align: right; font-family: 'IBM Plex Mono', monospace; }
+        .role-tag { font-size: 10.5px; color: #8A6A00; font-family: 'IBM Plex Mono', monospace; }
+        .stat-pill { display: flex; align-items: center; gap: 10px; background: rgba(20,33,61,0.05); border-radius: 10px; padding: 10px 14px; }
+        .stat-pill svg { color: #C1272D; flex-shrink: 0; }
+        .stat-pill-value { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 15px; color: #14213D; }
+        .stat-pill-label { font-size: 11px; color: #8A6A00; }
+        .grade-badge { font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 700; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .grade-A { background: #F4A100; color: #14213D; }
+        .grade-B { background: #14213D; color: #F7F3E8; }
+        .grade-C { background: #0F7A4B; color: #F7F3E8; }
+        .player-selects { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+        .player-select { font-family: 'IBM Plex Sans', sans-serif; border: 1.5px solid #14213D; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: transparent; cursor: pointer; }
+        .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+        .chart-caption { font-size: 12px; color: #8A6A00; margin-top: 10px; }
+        .empty-note { font-size: 13px; color: #8A6A00; padding: 10px 0; }
+        footer.note { max-width: 1140px; margin: 30px auto 0; padding: 0 20px; font-size: 12px; color: #6E82A3; }
+      `}</style>
+
+      <header className="header">
+        <div className="flag-bar">
+          <span style={{ background: "#F4A100" }} />
+          <span style={{ background: "#F7F3E8" }} />
+          <span style={{ background: "#0F7A4B" }} />
+        </div>
+        <p className="eyebrow">BCCI Central Contracts &middot; 2025&ndash;26</p>
+        <h1 className="title">Men In <span className="accent">Blue</span></h1>
+        <p className="subtitle">
+          Built from the current BCCI central contract list — 30 players across Grade A, B, and C. Filter by format, grade, or role, compare any two players head-to-head.
+        </p>
+        <div className="disclaimer">
+          <Info size={14} />
+          <span>Contract grades reflect the BCCI's 2025–26 list (Oct 2025–Sep 2026). Career stats are approximate, compiled from public records as of mid-2026 — cross-check ESPNcricinfo Statsguru or BCCI.tv before relying on exact figures.</span>
+        </div>
+      </header>
+
+      <Ticker />
+
+      <div className="container">
+        <div className="controls-row">
+          <FormatToggle format={format} setFormat={setFormat} />
+          <div className="grade-toggle" role="tablist" aria-label="Contract grade">
+            {GRADES.map((g) => (
+              <button key={g} role="tab" aria-selected={grade === g} className={`format-btn ${grade === g ? "active" : ""}`} onClick={() => setGrade(g)}>
+                {g === "All"
